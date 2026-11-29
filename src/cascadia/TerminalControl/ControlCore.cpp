@@ -289,9 +289,18 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         // Clear out any throttled funcs that we had wired up to run on this UI
         // thread. These will be recreated in _setupDispatcherAndCallbacks, when
         // we're re-attached to a new control (on a possibly new UI thread).
-        const auto shared = _shared.lock();
-        shared->outputIdle.reset();
-        shared->updateScrollBar.reset();
+        //
+        // Destroying outputIdle blocks until its callback has returned, and that
+        // callback waits for the terminal lock. Whoever holds the terminal lock may
+        // in turn be waiting for _shared (see _terminalScrollPositionChanged).
+        // So, only move them out under the lock and destroy them after releasing it.
+        decltype(SharedState::outputIdle) outputIdle;
+        decltype(SharedState::updateScrollBar) updateScrollBar;
+        {
+            const auto shared = _shared.lock();
+            outputIdle = std::move(shared->outputIdle);
+            updateScrollBar = std::move(shared->updateScrollBar);
+        }
     }
 
     void ControlCore::AttachToNewControl()
