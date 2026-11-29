@@ -2595,7 +2595,15 @@ namespace winrt::TerminalApp::implementation
 
         // If there was a windowId in the action, try to move it to the
         // specified window instead of moving it in our tab row.
-        if (!windowId.empty())
+        //
+        // If that window is us, it's a move between our own tabs, which is what the
+        // code further below is for. Sending the content to ourselves isn't just a
+        // detour: AttachContent runs synchronously, and if the pane ends up in the
+        // tab it came from, the active pane is the new one by the time we get to
+        // DetachPane() below.
+        const auto isThisWindow = windowId == WindowProperties().WindowName() ||
+                                  windowId == winrt::to_hstring(WindowProperties().WindowId());
+        if (!windowId.empty() && !isThisWindow)
         {
             if (const auto tabImpl{ _GetFocusedTabImpl() })
             {
