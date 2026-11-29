@@ -93,6 +93,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                 const float actualHeight,
                                 const float compositionScale,
                                 const uint64_t hwnd);
+        bool IsInitialized() const noexcept;
         void EnablePainting();
 
         void Detach();

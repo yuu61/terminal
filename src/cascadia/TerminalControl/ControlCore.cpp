@@ -483,6 +483,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         return i;
     }
 
+    bool ControlCore::IsInitialized() const noexcept
+    {
+        return _initializedTerminal.load(std::memory_order_relaxed);
+    }
+
     // Method Description:
     // - Tell the renderer to start painting.
     // - !! IMPORTANT !! Make sure that we've attached our swap chain to an

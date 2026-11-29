@@ -1398,7 +1398,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         }
 
         // If we're re-attaching an existing content, then we want to proceed even though the Terminal was already initialized.
-        if (reason == InitializeReason::Create)
+        // It may not be, however: If the content was moved to another window before its previous control got laid out for
+        // the first time, its core has no render engine and no buffer yet. It's on us to initialize it in that case.
+        if (reason == InitializeReason::Create || !_core->IsInitialized())
         {
             const auto coreInitialized = _core->Initialize(panelWidth,
                                                            panelHeight,
