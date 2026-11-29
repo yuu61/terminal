@@ -30,7 +30,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         public winrt::implements<XamlUiaTextRange, Windows::UI::Xaml::Automation::Provider::ITextRangeProvider>
     {
     public:
-        XamlUiaTextRange(::ITextRangeProvider* uiaProvider, Windows::UI::Xaml::Automation::Provider::IRawElementProviderSimple parentProvider) :
+        XamlUiaTextRange(::ITextRangeProvider* uiaProvider, winrt::com_ptr<TermControlAutomationPeer> peer, Windows::UI::Xaml::Automation::Provider::IRawElementProviderSimple parentProvider) :
+            _peer{ std::move(peer) },
             _parentProvider{ parentProvider }
         {
             _uiaProvider.attach(uiaProvider);
@@ -69,7 +70,10 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 #pragma endregion ITextRangeProvider
 
     private:
+        ::ITextRangeProvider* _range() const;
+
         wil::com_ptr<::ITextRangeProvider> _uiaProvider;
+        winrt::com_ptr<TermControlAutomationPeer> _peer;
         Windows::UI::Xaml::Automation::Provider::IRawElementProviderSimple _parentProvider;
     };
 }

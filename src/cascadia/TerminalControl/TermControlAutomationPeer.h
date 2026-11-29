@@ -44,6 +44,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         void RecordKeyEvent(const WORD vkey);
         void Close();
+        void ThrowIfClosed() const;
 
 #pragma region FrameworkElementAutomationPeer
         hstring GetClassNameCore() const;
@@ -82,7 +83,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 #pragma endregion
 
     private:
-        Windows::UI::Xaml::Automation::Provider::ITextRangeProvider _CreateXamlUiaTextRange(::ITextRangeProvider* returnVal) const;
+        Windows::UI::Xaml::Automation::Provider::ITextRangeProvider _CreateXamlUiaTextRange(::ITextRangeProvider* returnVal);
         winrt::com_array<Windows::UI::Xaml::Automation::Provider::ITextRangeProvider> WrapArrayOfTextRangeProviders(SAFEARRAY* textRanges);
 
         winrt::weak_ref<Microsoft::Terminal::Control::implementation::TermControl> _termControl;

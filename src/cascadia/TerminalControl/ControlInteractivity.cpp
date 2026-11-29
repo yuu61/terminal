@@ -62,6 +62,25 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         _createInteractivityTimers();
     }
 
+    ControlInteractivity::~ControlInteractivity()
+    {
+        // The renderer only holds a raw pointer to our _uiaEngine. Ordering
+        // _uiaEngine before _core (see the header) only keeps that safe if we
+        // hold the last reference to the core. Nothing guarantees that: anyone
+        // can hold another one, like TermControl::_restoreInBackground does
+        // while it's running. Then the renderer would keep painting into the
+        // UiaEngine we're about to free. Remove it and stop the renderer first,
+        // like Detach().
+        if (_uiaEngine && _core)
+        {
+            try
+            {
+                Detach();
+            }
+            CATCH_LOG();
+        }
+    }
+
     uint64_t ControlInteractivity::Id()
     {
         return _id;

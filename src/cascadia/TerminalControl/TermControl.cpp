@@ -303,7 +303,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         // If high contrast mode was changed, update the appearance appropriately.
         _core->SetHighContrastMode(_GetAccessibilitySettings().HighContrast());
         _revokers.HighContrastChanged = _GetAccessibilitySettings().HighContrastChanged(winrt::auto_revoke, [weakThis{ get_weak() }](const Windows::UI::ViewManagement::AccessibilitySettings& a11ySettings, auto&&) {
-            if (auto termControl = weakThis.get())
+            if (auto termControl = weakThis.get(); termControl && termControl->_core)
             {
                 termControl->_core->SetHighContrastMode(a11ySettings.HighContrast());
                 termControl->_core->ApplyAppearance(termControl->_focused);
@@ -536,25 +536,36 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     uint64_t TermControl::ContentId() const
     {
-        return _interactivity->Id();
+        return _interactivity ? _interactivity->Id() : 0;
     }
 
     TerminalConnection::ITerminalConnection TermControl::Connection()
     {
-        return _core->Connection();
+        return _core ? _core->Connection() : nullptr;
     }
     void TermControl::Connection(const TerminalConnection::ITerminalConnection& newConnection)
     {
-        _core->Connection(newConnection);
+        if (_core)
+        {
+            _core->Connection(newConnection);
+        }
     }
 
     void TermControl::HardResetWithoutErase()
     {
-        _core->HardResetWithoutErase();
+        if (_core)
+        {
+            _core->HardResetWithoutErase();
+        }
     }
 
     void TermControl::_throttledUpdateScrollbar(const ScrollBarUpdate& update)
     {
+        if (!_core)
+        {
+            return;
+        }
+
         if (!_initializedTerminal)
         {
             return;
@@ -687,6 +698,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - Loads the search box from the xaml UI and focuses it.
     void TermControl::CreateSearchBoxControl()
     {
+        if (!_core)
+        {
+            return;
+        }
+
         // Lazy load the search box control.
         if (auto loadedSearchBox{ FindName(L"SearchBox") })
         {
@@ -774,6 +790,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                               const bool caseSensitive,
                               const bool regularExpression)
     {
+        if (!_core)
+        {
+            return;
+        }
+
         if (_searchBox && _searchBox->IsOpen())
         {
             _handleSearchResults(_core->Search(SearchRequest{
@@ -801,6 +822,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                      const bool caseSensitive,
                                      const bool regularExpression)
     {
+        if (!_core)
+        {
+            return;
+        }
+
         if (_searchBox && _searchBox->IsOpen())
         {
             _handleSearchResults(_core->Search(SearchRequest{
@@ -827,6 +853,13 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                              const RoutedEventArgs& /*args*/)
     {
         _searchBox->Close();
+
+        // A detached control has no search to clear anymore, but its box still has to close.
+        if (!_core)
+        {
+            return;
+        }
+
         _core->ClearSearch();
 
         // Clear search highlights scroll marks (by triggering an update after closing the search box)
@@ -848,7 +881,10 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControl::UpdateControlSettings(IControlSettings settings)
     {
-        UpdateControlSettings(settings, _core->UnfocusedAppearance());
+        if (_core)
+        {
+            UpdateControlSettings(settings, _core->UnfocusedAppearance());
+        }
     }
     // Method Description:
     // - Given Settings having been updated, applies the settings to the current terminal.
@@ -856,6 +892,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - <none>
     void TermControl::UpdateControlSettings(IControlSettings settings, IControlAppearance unfocusedAppearance)
     {
+        if (!_core)
+        {
+            return;
+        }
+
         _core->UpdateSettings(settings, unfocusedAppearance);
 
         _UpdateSettingsFromUIThread();
@@ -929,6 +970,12 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - <none>
     void TermControl::WriteInputString(const winrt::hstring& wstr, WriteInputStringType type)
     {
+        // Without a core we don't write anything, and so there's nothing to broadcast either.
+        if (!_core)
+        {
+            return;
+        }
+
         WriteInputStringWithoutBroadcast(wstr, type);
 
         // only broadcast if there's an actual listener. Saves the overhead of some object creation.
@@ -949,6 +996,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControl::WriteInputStringWithoutBroadcast(const winrt::hstring& wstr, WriteInputStringType type)
     {
+        if (!_core)
+        {
+            return;
+        }
+
         // Dismiss any previewed input.
         PreviewInput(hstring{});
 
@@ -957,12 +1009,18 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControl::ClearBuffer(Control::ClearBufferType clearType)
     {
-        _core->ClearBuffer(clearType);
+        if (_core)
+        {
+            _core->ClearBuffer(clearType);
+        }
     }
 
     void TermControl::ToggleShaderEffects()
     {
-        _core->ToggleShaderEffects();
+        if (_core)
+        {
+            _core->ToggleShaderEffects();
+        }
     }
 
     // Method Description:
@@ -979,6 +1037,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - <none>
     void TermControl::_ApplyUISettings()
     {
+        if (!_core)
+        {
+            return;
+        }
+
         _InitializeBackgroundBrush();
 
         // settings might be out-of-proc in the future
@@ -1034,6 +1097,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - <none>
     void TermControl::_SetBackgroundImage(const IControlAppearance& newAppearance)
     {
+        if (!_core)
+        {
+            return;
+        }
+
         if (newAppearance.BackgroundImage().empty() || _core->Settings().UseBackgroundImageForWindow())
         {
             BackgroundImage().Source(nullptr);
@@ -1090,6 +1158,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - <none>
     void TermControl::_InitializeBackgroundBrush()
     {
+        if (!_core)
+        {
+            return;
+        }
+
         auto settings{ _core->Settings() };
         auto bgColor = til::color{ _core->FocusedAppearance().DefaultBackground() };
 
@@ -1156,7 +1229,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     {
         auto weakThis{ get_weak() };
         co_await wil::resume_foreground(Dispatcher());
-        if (auto control{ weakThis.get() })
+        if (auto control{ weakThis.get() }; control && _core)
         {
             til::color newBgColor{ _core->BackgroundColor() };
             _changeBackgroundColor(newBgColor);
@@ -1171,6 +1244,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - bg: the new color to use as the background color.
     void TermControl::_changeBackgroundColor(til::color bg)
     {
+        if (!_core)
+        {
+            return;
+        }
+
         auto transparent_bg = _core->Settings().UseBackgroundImageForWindow();
         if (transparent_bg)
         {
@@ -1219,6 +1297,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - INVARIANT: This needs to be called on the UI thread.
     void TermControl::_changeBackgroundOpacity()
     {
+        if (!_core)
+        {
+            return;
+        }
+
         const auto opacity{ _core->Opacity() };
         const auto useAcrylic{ _core->UseAcrylic() };
         auto changed = false;
@@ -1290,7 +1373,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // clever way around asking the core for this.
     winrt::Windows::Foundation::Size TermControl::GetFontSize() const
     {
-        return _core->FontSize();
+        return _core ? _core->FontSize() : winrt::Windows::Foundation::Size{};
     }
 
     const Windows::UI::Xaml::Thickness TermControl::GetPadding()
@@ -1300,13 +1383,22 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     TerminalConnection::ConnectionState TermControl::ConnectionState() const
     {
-        return _core->ConnectionState();
+        // This gets called off the UI thread: the handlers of ConnectionStateChanged ask us for
+        // the new state on whatever thread the connection raised the event on. Detach() may
+        // reset _core on the UI thread in the meantime, so read it once, instead of checking
+        // one value of it and then calling through another. The content itself stays alive
+        // either way: it only gets detached from us while the ContentManager holds on to it.
+        const auto core = _core.get();
+        return core ? core->ConnectionState() : TerminalConnection::ConnectionState::NotConnected;
     }
 
     void TermControl::RenderEngineSwapChainChanged(IInspectable /*sender*/, IInspectable /*args*/)
     {
         // This event comes in on the UI thread
-        _AttachDxgiSwapChainToXaml(_core->SwapChainHandle());
+        if (_core)
+        {
+            _AttachDxgiSwapChainToXaml(_core->SwapChainHandle());
+        }
     }
 
     // Method Description:
@@ -1379,7 +1471,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     bool TermControl::_InitializeTerminal(const InitializeReason reason)
     {
-        if (_initializedTerminal)
+        if (_initializedTerminal || !_core)
         {
             return false;
         }
@@ -1449,7 +1541,14 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     {
         const auto path = std::exchange(_restorePath, {});
         const auto weakSelf = get_weak();
+        // Detach() may reset _core on the UI thread while we're in the background.
+        const auto core = _core;
         winrt::apartment_context uiThread;
+
+        if (!core)
+        {
+            co_return;
+        }
 
         try
         {
@@ -1461,7 +1560,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                 co_return;
             }
 
-            _core->RestoreFromPath(path.c_str());
+            core->RestoreFromPath(path.c_str());
         }
         CATCH_LOG();
 
@@ -1475,7 +1574,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                 co_return;
             }
 
-            if (const auto connection = _core->Connection())
+            if (const auto connection = core->Connection())
             {
                 connection.Start();
             }
@@ -1518,7 +1617,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                    const WORD scanCode,
                                    const winrt::Microsoft::Terminal::Core::ControlKeyStates modifiers)
     {
-        return _core->SendCharEvent(character, scanCode, modifiers);
+        return _core ? _core->SendCharEvent(character, scanCode, modifiers) : false;
     }
 
     // Method Description:
@@ -1828,6 +1927,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - modifiers: The ControlKeyStates representing the modifier key states.
     bool TermControl::_TryHandleKeyBinding(const WORD vkey, const WORD scanCode, ::Microsoft::Terminal::Core::ControlKeyStates modifiers) const
     {
+        if (!_core)
+        {
+            return false;
+        }
+
         // Mark mode has a specific set of pre-defined key bindings.
         // If we're in mark mode, we should be prioritizing those over
         // the custom defined key bindings.
@@ -1914,6 +2018,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                        const winrt::Microsoft::Terminal::Core::ControlKeyStates modifiers,
                                        const bool keyDown)
     {
+        if (!_core)
+        {
+            return false;
+        }
+
         // If the terminal translated the key, mark the event as handled.
         // This will prevent the system from trying to get the character out
         // of it and sending us a CharacterReceived event.
@@ -2138,6 +2247,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                    const bool midButtonDown,
                                    const bool rightButtonDown)
     {
+        if (!_interactivity)
+        {
+            return false;
+        }
+
         const auto modifiers = _GetPressedModifierKeys();
 
         Control::MouseButtonState state{};
@@ -2172,7 +2286,10 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - none
     void TermControl::ResetFontSize()
     {
-        _core->ResetFontSize();
+        if (_core)
+        {
+            _core->ResetFontSize();
+        }
     }
 
     // Method Description:
@@ -2181,7 +2298,10 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - fontSizeDelta: The amount to increase or decrease the font size by.
     void TermControl::AdjustFontSize(float fontSizeDelta)
     {
-        _core->AdjustFontSize(fontSizeDelta);
+        if (_core)
+        {
+            _core->AdjustFontSize(fontSizeDelta);
+        }
     }
 
     void TermControl::_ScrollbarChangeHandler(const Windows::Foundation::IInspectable& /*sender*/,
@@ -2344,6 +2464,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // Shows an overlay with the current terminal dimensions (columns x rows).
     void TermControl::_ShowResizeOverlay()
     {
+        if (!_core)
+        {
+            return;
+        }
+
         // Don't show the overlay in the Settings preview control.
         if (!IsEnabled())
         {
@@ -2420,6 +2545,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     void TermControl::_SwapChainScaleChanged(const Windows::UI::Xaml::Controls::SwapChainPanel& sender,
                                              const Windows::Foundation::IInspectable& /*args*/)
     {
+        if (!_core)
+        {
+            return;
+        }
+
         const auto scaleX = sender.CompositionScaleX();
 
         _core->ScaleChanged(scaleX);
@@ -2438,6 +2568,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     void TermControl::_ScrollPositionChanged(const IInspectable& /*sender*/,
                                              const Control::ScrollPositionChangedArgs& args)
     {
+        if (!_core)
+        {
+            return;
+        }
+
         ScrollBarUpdate update;
         const auto hiddenContent = args.BufferSize() - args.ViewHeight();
         update.newMaximum = hiddenContent;
@@ -2459,22 +2594,22 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     hstring TermControl::Title()
     {
-        return _core->Title();
+        return _core ? _core->Title() : hstring{};
     }
 
     hstring TermControl::GetStartingTitle() const
     {
-        return _core->Settings().StartingTitle();
+        return _core ? _core->Settings().StartingTitle() : hstring{};
     }
 
     hstring TermControl::WorkingDirectory() const
     {
-        return _core->WorkingDirectory();
+        return _core ? _core->WorkingDirectory() : hstring{};
     }
 
     bool TermControl::BracketedPasteEnabled() const noexcept
     {
-        return _core->BracketedPasteEnabled();
+        return _core ? _core->BracketedPasteEnabled() : false;
     }
 
     // Method Description:
@@ -2508,32 +2643,41 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - Initiate a paste operation.
     void TermControl::PasteTextFromClipboard()
     {
-        _interactivity->RequestPasteTextFromClipboard();
+        if (_interactivity)
+        {
+            _interactivity->RequestPasteTextFromClipboard();
+        }
     }
 
     void TermControl::SelectAll()
     {
-        _core->SelectAll();
+        if (_core)
+        {
+            _core->SelectAll();
+        }
     }
 
     bool TermControl::ToggleBlockSelection()
     {
-        return _core->ToggleBlockSelection();
+        return _core ? _core->ToggleBlockSelection() : false;
     }
 
     void TermControl::ToggleMarkMode()
     {
-        _core->ToggleMarkMode();
+        if (_core)
+        {
+            _core->ToggleMarkMode();
+        }
     }
 
     bool TermControl::SwitchSelectionEndpoint()
     {
-        return _core->SwitchSelectionEndpoint();
+        return _core ? _core->SwitchSelectionEndpoint() : false;
     }
 
     bool TermControl::ExpandSelectionToWord()
     {
-        return _core->ExpandSelectionToWord();
+        return _core ? _core->ExpandSelectionToWord() : false;
     }
 
     void TermControl::RestoreFromPath(winrt::hstring path)
@@ -2551,7 +2695,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         // do anything special here. We'll leave the original file untouched,
         // and the next time we actually are initialized, we'll just use that
         // file then.
-        if (_initializedTerminal)
+        if (_initializedTerminal && _core)
         {
             _core->PersistTo(reinterpret_cast<HANDLE>(handle));
         }
@@ -2559,7 +2703,10 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControl::OpenCWD()
     {
-        _core->OpenCWD();
+        if (_core)
+        {
+            _core->OpenCWD();
+        }
     }
 
     void TermControl::Close()
@@ -2575,6 +2722,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             RestorePointerCursor.raise(*this, nullptr);
 
             _revokers = {};
+            // If we never got to initialize the terminal, this is still waiting for
+            // a layout pass to do so. There's nothing left to initialize from here on.
+            _layoutUpdatedRevoker.revoke();
 
             // At the time of writing, closing the last tab of a window inexplicably
             // does not lead to the destruction of the remaining TermControl instance(s).
@@ -2597,13 +2747,24 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControl::Detach()
     {
-        _revokers = {};
+        if (!_interactivity)
+        {
+            return;
+        }
 
-        decltype(_interactivity) old{ nullptr };
-        std::swap(old, _interactivity);
-        old->Detach();
-
+        // Once detached, the content belongs to whichever TermControl it gets
+        // attached to next. Shut ourselves down the same way Close() does, just
+        // without closing the content (which is what _detached is for).
         _detached = true;
+        Close();
+
+        // ...and then let go of all of it. We used to hold on to _core, but we
+        // may outlive the content's new owner: XAML doesn't always destroy us.
+        // The ControlCore would then outlive its ControlInteractivity, together
+        // with its renderer, its buffers and everything else.
+        const auto interactivity = std::move(_interactivity);
+        _core = nullptr;
+        interactivity->Detach();
     }
 
     // Method Description:
@@ -2617,18 +2778,18 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     int TermControl::ScrollOffset() const
     {
-        return _core->ScrollOffset();
+        return _core ? _core->ScrollOffset() : 0;
     }
 
     // Gets the size of the terminal in cells.
     Core::Size TermControl::ViewportSize() const
     {
-        return _core->ViewportSize();
+        return _core ? _core->ViewportSize() : Core::Size{};
     }
 
     int TermControl::BufferHeight() const
     {
-        return _core->BufferHeight();
+        return _core ? _core->BufferHeight() : 0;
     }
 
     // Function Description:
@@ -2759,6 +2920,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - a size containing the requested dimensions in pixels.
     winrt::Windows::Foundation::Size TermControl::GetNewDimensions(const winrt::Windows::Foundation::Size& sizeInChars)
     {
+        if (!_core)
+        {
+            return {};
+        }
+
         const auto cols = std::max(::base::saturated_cast<int32_t>(sizeInChars.Width), MINIMUM_VISIBLE_CELLS);
         const auto rows = std::max(::base::saturated_cast<int32_t>(sizeInChars.Height), MINIMUM_VISIBLE_CELLS);
         const auto fontSize = _core->FontSize();
@@ -2796,7 +2962,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - The dimensions of a single character of this control, in DIPs
     winrt::Windows::Foundation::Size TermControl::CharacterDimensions() const
     {
-        return _core->FontSizeInDips();
+        // Not { 0, 0 } once detached: Pane grows its children in steps of this size, in a loop.
+        return _core ? _core->FontSizeInDips() : winrt::Windows::Foundation::Size{ 1, 1 };
     }
 
     // Method Description:
@@ -2812,7 +2979,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     //   have a usable character grid.
     winrt::Windows::Foundation::Size TermControl::MinimumSize()
     {
-        if (_initializedTerminal)
+        if (_initializedTerminal && _core)
         {
             const auto fontSize = _core->FontSizeInDips();
             auto width = fontSize.Width * MINIMUM_VISIBLE_CELLS;
@@ -2846,6 +3013,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - A dimension that would be aligned to the character grid.
     float TermControl::SnapDimensionToGrid(const bool widthOrHeight, const float dimension)
     {
+        if (!_core)
+        {
+            return dimension;
+        }
+
         const auto fontSize = _core->FontSizeInDips();
         const auto fontDimension = widthOrHeight ? fontSize.Width : fontSize.Height;
 
@@ -2874,7 +3046,10 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - <none>
     void TermControl::WindowVisibilityChanged(const bool showOrHide)
     {
-        _core->WindowVisibilityChanged(showOrHide);
+        if (_core)
+        {
+            _core->WindowVisibilityChanged(showOrHide);
+        }
     }
 
     // Method Description:
@@ -3102,7 +3277,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                 }
 
                 const auto strong = weak.get();
-                if (!strong)
+                if (!strong || !_core)
                 {
                     co_return;
                 }
@@ -3229,6 +3404,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - Responds to the Click event on the button that will re-enable the renderer.
     void TermControl::_RenderRetryButton_Click(const IInspectable& /*sender*/, const IInspectable& /*args*/)
     {
+        if (!_core)
+        {
+            return;
+        }
+
         // It's already loaded if we get here, so just hide it.
         RendererFailedNotice().Visibility(Visibility::Collapsed);
         _core->ResumeRendering();
@@ -3236,7 +3416,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     IControlSettings TermControl::Settings() const
     {
-        return _core->Settings();
+        return _core ? _core->Settings() : nullptr;
     }
 
     Windows::Foundation::IReference<winrt::Windows::UI::Color> TermControl::TabColor() noexcept
@@ -3245,12 +3425,12 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         // hypothetical future where we allow an application to set the tab
         // color with VT sequences like they're currently allowed to with the
         // title.
-        return _core->TabColor();
+        return _core ? _core->TabColor() : nullptr;
     }
 
     winrt::Windows::UI::Color TermControl::BackgroundColor() noexcept
     {
-        return _core->BackgroundColor();
+        return _core ? _core->BackgroundColor() : til::color{};
     }
 
     // Method Description:
@@ -3259,7 +3439,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - The taskbar state of this control
     const uint64_t TermControl::TaskbarState() const noexcept
     {
-        return _core->TaskbarState();
+        return _core ? _core->TaskbarState() : 0;
     }
 
     // Method Description:
@@ -3268,7 +3448,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - The taskbar progress of this control
     const uint64_t TermControl::TaskbarProgress() const noexcept
     {
-        return _core->TaskbarProgress();
+        return _core ? _core->TaskbarProgress() : 0;
     }
 
     void TermControl::BellLightOn()
@@ -3337,13 +3517,18 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - True if the mode is read-only
     bool TermControl::ReadOnly() const noexcept
     {
-        return _core->IsInReadOnlyMode();
+        return _core ? _core->IsInReadOnlyMode() : false;
     }
 
     // Method Description:
     // - Toggles the read-only flag, raises event describing the value change
     void TermControl::ToggleReadOnly()
     {
+        if (!_core)
+        {
+            return;
+        }
+
         _core->ToggleReadOnlyMode();
         ReadOnlyChanged.raise(*this, winrt::box_value(_core->IsInReadOnlyMode()));
     }
@@ -3352,6 +3537,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - Sets the read-only flag, raises event describing the value change
     void TermControl::SetReadOnly(const bool readOnlyState)
     {
+        if (!_core)
+        {
+            return;
+        }
+
         _core->SetReadOnlyMode(readOnlyState);
         ReadOnlyChanged.raise(*this, winrt::box_value(_core->IsInReadOnlyMode()));
     }
@@ -3365,11 +3555,19 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     void TermControl::_PointerExitedHandler(const Windows::Foundation::IInspectable& /*sender*/,
                                             const Windows::UI::Xaml::Input::PointerRoutedEventArgs& /*e*/)
     {
-        _core->ClearHoveredCell();
+        if (_core)
+        {
+            _core->ClearHoveredCell();
+        }
     }
 
     void TermControl::_hoveredHyperlinkChanged(const IInspectable& /*sender*/, const IInspectable& /*args*/)
     {
+        if (!_core)
+        {
+            return;
+        }
+
         const auto lastHoveredCell = _core->HoveredCell();
         if (!lastHoveredCell)
         {
@@ -3446,7 +3644,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         auto weakThis{ get_weak() };
         co_await resume_foreground(Dispatcher());
-        if (const auto strong = weakThis.get())
+        if (const auto strong = weakThis.get(); strong && _core)
         {
             if (_core->HasSelection() && !args.ClearMarkers())
             {
@@ -3530,6 +3728,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     winrt::Windows::Foundation::Point TermControl::_toPosInDips(const Core::Point terminalCellPos)
     {
+        if (!_core)
+        {
+            return {};
+        }
+
         const auto marginsInDips{ GetPadding() };
         const auto fontSize{ _core->FontSizeInDips() };
         return {
@@ -3634,21 +3837,27 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     hstring TermControl::ReadEntireBuffer() const
     {
-        return _core->ReadEntireBuffer();
+        return _core ? _core->ReadEntireBuffer() : hstring{};
     }
     Control::CommandHistoryContext TermControl::CommandHistory() const
     {
-        return _core->CommandHistory();
+        return _core ? _core->CommandHistory() : nullptr;
     }
 
     void TermControl::UpdateWinGetSuggestions(Windows::Foundation::Collections::IVector<hstring> suggestions)
     {
-        _core->UpdateQuickFixes(suggestions);
+        if (_core)
+        {
+            _core->UpdateQuickFixes(suggestions);
+        }
     }
 
     void TermControl::AdjustOpacity(const float opacity, const bool relative)
     {
-        _core->AdjustOpacity(opacity, relative);
+        if (_core)
+        {
+            _core->AdjustOpacity(opacity, relative);
+        }
     }
 
     // - You'd think this should just be "Opacity", but UIElement already
@@ -3657,24 +3866,29 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     //   set by the settings should call this instead.
     float TermControl::BackgroundOpacity() const
     {
-        return _core->Opacity();
+        return _core ? _core->Opacity() : 0.0f;
     }
 
     bool TermControl::HasSelection() const
     {
-        return _core->HasSelection();
+        return _core ? _core->HasSelection() : false;
     }
     bool TermControl::HasMultiLineSelection() const
     {
-        return _core->HasMultiLineSelection();
+        return _core ? _core->HasMultiLineSelection() : false;
     }
     winrt::hstring TermControl::SelectedText(bool trimTrailingWhitespace) const
     {
-        return _core->SelectedText(trimTrailingWhitespace);
+        return _core ? _core->SelectedText(trimTrailingWhitespace) : winrt::hstring{};
     }
 
     void TermControl::_refreshSearch()
     {
+        if (!_core)
+        {
+            return;
+        }
+
         if (!_searchBox || !_searchBox->IsOpen())
         {
             return;
@@ -3753,16 +3967,24 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControl::OwningHwnd(uint64_t owner)
     {
-        _core->OwningHwnd(owner);
+        if (_core)
+        {
+            _core->OwningHwnd(owner);
+        }
     }
 
     uint64_t TermControl::OwningHwnd()
     {
-        return _core->OwningHwnd();
+        return _core ? _core->OwningHwnd() : 0;
     }
 
     void TermControl::PreviewInput(const winrt::hstring& text)
     {
+        if (!_core)
+        {
+            return;
+        }
+
         _core->PreviewInput(text);
 
         if (!text.empty())
@@ -3780,35 +4002,70 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControl::AddMark(const Control::ScrollMark& mark)
     {
-        _core->AddMark(mark);
+        if (_core)
+        {
+            _core->AddMark(mark);
+        }
     }
-    void TermControl::ClearMark() { _core->ClearMark(); }
-    void TermControl::ClearAllMarks() { _core->ClearAllMarks(); }
-    void TermControl::ScrollToMark(const Control::ScrollToMarkDirection& direction) { _core->ScrollToMark(direction); }
+    void TermControl::ClearMark()
+    {
+        if (_core)
+        {
+            _core->ClearMark();
+        }
+    }
+    void TermControl::ClearAllMarks()
+    {
+        if (_core)
+        {
+            _core->ClearAllMarks();
+        }
+    }
+    void TermControl::ScrollToMark(const Control::ScrollToMarkDirection& direction)
+    {
+        if (_core)
+        {
+            _core->ScrollToMark(direction);
+        }
+    }
 
     Windows::Foundation::Collections::IVector<Control::ScrollMark> TermControl::ScrollMarks() const
     {
-        return _core->ScrollMarks();
+        return _core ? _core->ScrollMarks() : nullptr;
     }
 
     void TermControl::SelectCommand(const bool goUp)
     {
-        _core->SelectCommand(goUp);
+        if (_core)
+        {
+            _core->SelectCommand(goUp);
+        }
     }
 
     void TermControl::SelectOutput(const bool goUp)
     {
-        _core->SelectOutput(goUp);
+        if (_core)
+        {
+            _core->SelectOutput(goUp);
+        }
     }
 
     void TermControl::ColorSelection(Control::SelectionColor fg, Control::SelectionColor bg, Core::MatchMode matchMode)
     {
-        _core->ColorSelection(fg, bg, matchMode);
+        if (_core)
+        {
+            _core->ColorSelection(fg, bg, matchMode);
+        }
     }
 
     // Returns the text cursor's position relative to our origin, in DIPs.
     Windows::Foundation::Point TermControl::CursorPositionInDips()
     {
+        if (!_core)
+        {
+            return {};
+        }
+
         const auto cursorPos{ _core->CursorPosition() };
 
         // CharacterDimensions returns a font size in pixels.
@@ -3839,6 +4096,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControl::_showContextMenuAt(const winrt::Windows::Foundation::Point& controlRelativePos)
     {
+        if (!_core)
+        {
+            return;
+        }
+
         Controls::Primitives::FlyoutShowOptions myOption{};
         myOption.ShowMode(Controls::Primitives::FlyoutShowMode::Standard);
         myOption.Placement(Controls::Primitives::FlyoutPlacementMode::TopEdgeAlignedLeft);
@@ -3860,6 +4122,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControl::ShowContextMenu()
     {
+        if (!_core)
+        {
+            return;
+        }
+
         const bool hasSelection = _core->HasSelection();
         til::point cursorPos{
             hasSelection ? _core->SelectionInfo().EndPos :
@@ -3896,6 +4163,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     bool TermControl::OpenQuickFixMenu()
     {
+        if (!_core)
+        {
+            return false;
+        }
+
         if constexpr (Feature_QuickFix::IsEnabled())
         {
             if (_core->QuickFixesAvailable())
@@ -3915,6 +4187,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControl::RefreshQuickFixMenu()
     {
+        if (!_core)
+        {
+            return;
+        }
+
         if (!Feature_QuickFix::IsEnabled())
         {
             return;
@@ -3973,7 +4250,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         auto weakThis{ get_weak() };
         co_await wil::resume_foreground(Dispatcher());
 
-        if (auto control{ weakThis.get() })
+        if (auto control{ weakThis.get() }; control && _core)
         {
             winrt::Windows::Foundation::Size cellCount{ static_cast<float>(args.Width()), static_cast<float>(args.Height()) };
             const auto pixelSize = GetNewDimensions(cellCount);
@@ -3984,6 +4261,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     til::CoordType TermControl::_calculateSearchScrollOffset() const
     {
+        if (!_core)
+        {
+            return {};
+        }
+
         auto result = 0;
         if (_searchBox)
         {
@@ -3997,12 +4279,20 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControl::ClearQuickFix()
     {
-        _core->ClearQuickFix();
+        if (_core)
+        {
+            _core->ClearQuickFix();
+        }
     }
 
     void TermControl::_PasteCommandHandler(const IInspectable& /*sender*/,
                                            const IInspectable& /*args*/)
     {
+        if (!_interactivity)
+        {
+            return;
+        }
+
         _interactivity->RequestPasteTextFromClipboard();
         ContextMenu().Hide();
         SelectionContextMenu().Hide();
@@ -4010,6 +4300,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     void TermControl::_CopyCommandHandler(const IInspectable& /*sender*/,
                                           const IInspectable& /*args*/)
     {
+        if (!_interactivity)
+        {
+            return;
+        }
+
         // formats = nullptr -> copy all formats
         _interactivity->CopySelectionToClipboard(false, false, _core->Settings().CopyFormatting());
         ContextMenu().Hide();
@@ -4029,6 +4324,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     void TermControl::_SelectCommandHandler(const IInspectable& /*sender*/,
                                             const IInspectable& /*args*/)
     {
+        if (!_core)
+        {
+            return;
+        }
+
         ContextMenu().Hide();
         SelectionContextMenu().Hide();
         _core->ContextMenuSelectCommand();
@@ -4037,6 +4337,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     void TermControl::_SelectOutputHandler(const IInspectable& /*sender*/,
                                            const IInspectable& /*args*/)
     {
+        if (!_core)
+        {
+            return;
+        }
+
         ContextMenu().Hide();
         SelectionContextMenu().Hide();
         _core->ContextMenuSelectOutput();
@@ -4049,17 +4354,26 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControl::ApplyPreviewColorScheme(const Core::ICoreScheme& scheme)
     {
-        _core->ApplyPreviewColorScheme(scheme);
+        if (_core)
+        {
+            _core->ApplyPreviewColorScheme(scheme);
+        }
     }
 
     void TermControl::ResetPreviewColorScheme()
     {
-        _core->ResetPreviewColorScheme();
+        if (_core)
+        {
+            _core->ResetPreviewColorScheme();
+        }
     }
 
     void TermControl::SetOverrideColorScheme(const Core::ICoreScheme& scheme)
     {
-        _core->SetOverrideColorScheme(scheme);
+        if (_core)
+        {
+            _core->SetOverrideColorScheme(scheme);
+        }
     }
 
     void TermControl::CursorVisibility(Control::CursorDisplayState cursorVisibility)

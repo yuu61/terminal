@@ -39,8 +39,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         if (const auto termControl = _termControl.get())
         {
-            const auto scrollState = termControl->Settings().ScrollState();
-            if (scrollState == ScrollbarState::Always)
+            // Settings() returns null once the control has been detached.
+            const auto settings = termControl->Settings();
+            if (settings && settings.ScrollState() == ScrollbarState::Always)
             {
                 // If we're in Always mode, and the control is trying to collapse,
                 // go back to expanded

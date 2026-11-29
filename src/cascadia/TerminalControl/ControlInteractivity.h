@@ -37,6 +37,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                              Control::IControlAppearance unfocusedAppearance,
                              TerminalConnection::ITerminalConnection connection,
                              Windows::System::DispatcherQueue dispatcher = nullptr);
+        ~ControlInteractivity();
 
         void GotFocus();
         void LostFocus();

@@ -256,6 +256,10 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         // IRenderEngine is accessed when ControlCore calls Renderer::TriggerTeardown.
         // (C++ class members are destroyed in reverse order.)
         // Further, the TermControlAutomationPeer must be destructed after _uiaEngine!
+        //
+        // NOTE: _interactivity and _core are both null after Detach(). The content then
+        // belongs to another TermControl, but XAML may keep this one alive for much longer,
+        // and may still call into it. Anything that uses them has to check first.
         winrt::com_ptr<Control::implementation::TermControlAutomationPeer> _automationPeer{ nullptr };
         winrt::com_ptr<Control::implementation::ControlInteractivity> _interactivity{ nullptr };
         winrt::com_ptr<Control::implementation::ControlCore> _core{ nullptr };

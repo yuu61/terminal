@@ -31,11 +31,19 @@ namespace XamlAutomation
 
 namespace winrt::Microsoft::Terminal::Control::implementation
 {
+    // Returns the range we wrap, for as long as it's safe to use.
+    // See TermControlAutomationPeer::ThrowIfClosed for when it isn't.
+    UIA::ITextRangeProvider* XamlUiaTextRange::_range() const
+    {
+        _peer->ThrowIfClosed();
+        return _uiaProvider.get();
+    }
+
     XamlAutomation::ITextRangeProvider XamlUiaTextRange::Clone() const
     {
         UIA::ITextRangeProvider* pReturn;
-        THROW_IF_FAILED(_uiaProvider->Clone(&pReturn));
-        auto xutr = winrt::make_self<XamlUiaTextRange>(pReturn, _parentProvider);
+        THROW_IF_FAILED(_range()->Clone(&pReturn));
+        auto xutr = winrt::make_self<XamlUiaTextRange>(pReturn, _peer, _parentProvider);
         return xutr.as<XamlAutomation::ITextRangeProvider>();
     }
 
@@ -43,8 +51,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     {
         auto self = winrt::get_self<XamlUiaTextRange>(pRange);
 
+        // The other range may belong to another control, which may be gone even if ours isn't.
         BOOL returnVal;
-        THROW_IF_FAILED(_uiaProvider->Compare(self->_uiaProvider.get(), &returnVal));
+        THROW_IF_FAILED(_range()->Compare(self->_range(), &returnVal));
         return returnVal;
     }
 
@@ -55,16 +64,16 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         auto self = winrt::get_self<XamlUiaTextRange>(pTargetRange);
 
         int32_t returnVal;
-        THROW_IF_FAILED(_uiaProvider->CompareEndpoints(static_cast<UIA::TextPatternRangeEndpoint>(endpoint),
-                                                       self->_uiaProvider.get(),
-                                                       static_cast<UIA::TextPatternRangeEndpoint>(targetEndpoint),
-                                                       &returnVal));
+        THROW_IF_FAILED(_range()->CompareEndpoints(static_cast<UIA::TextPatternRangeEndpoint>(endpoint),
+                                                   self->_range(),
+                                                   static_cast<UIA::TextPatternRangeEndpoint>(targetEndpoint),
+                                                   &returnVal));
         return returnVal;
     }
 
     void XamlUiaTextRange::ExpandToEnclosingUnit(XamlAutomation::TextUnit unit) const
     {
-        THROW_IF_FAILED(_uiaProvider->ExpandToEnclosingUnit(static_cast<UIA::TextUnit>(unit)));
+        THROW_IF_FAILED(_range()->ExpandToEnclosingUnit(static_cast<UIA::TextUnit>(unit)));
     }
 
     XamlAutomation::ITextRangeProvider XamlUiaTextRange::FindAttribute(int32_t /*textAttributeId*/,
@@ -83,9 +92,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         UIA::ITextRangeProvider* pReturn;
         const auto queryText = wil::make_bstr(text.c_str());
 
-        THROW_IF_FAILED(_uiaProvider->FindText(queryText.get(), searchBackward, ignoreCase, &pReturn));
+        THROW_IF_FAILED(_range()->FindText(queryText.get(), searchBackward, ignoreCase, &pReturn));
 
-        auto xutr = winrt::make_self<XamlUiaTextRange>(pReturn, _parentProvider);
+        auto xutr = winrt::make_self<XamlUiaTextRange>(pReturn, _peer, _parentProvider);
         return *xutr;
     }
 
@@ -93,7 +102,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     {
         // Call the function off of the underlying UiaTextRange.
         wil::unique_variant result;
-        THROW_IF_FAILED(_uiaProvider->GetAttributeValue(textAttributeId, result.addressof()));
+        THROW_IF_FAILED(_range()->GetAttributeValue(textAttributeId, result.addressof()));
 
         // Convert the resulting VARIANT into a format that is consumable by XAML.
         switch (result.vt)
@@ -154,7 +163,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         try
         {
             SAFEARRAY* pReturnVal;
-            THROW_IF_FAILED(_uiaProvider->GetBoundingRectangles(&pReturnVal));
+            THROW_IF_FAILED(_range()->GetBoundingRectangles(&pReturnVal));
 
             double* pVals;
             THROW_IF_FAILED(SafeArrayAccessData(pReturnVal, (void**)&pVals));
@@ -183,14 +192,14 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     XamlAutomation::IRawElementProviderSimple XamlUiaTextRange::GetEnclosingElement()
     {
-        ::Microsoft::Console::Types::UiaTracing::TextRange::GetEnclosingElement(*static_cast<::Microsoft::Console::Types::UiaTextRangeBase*>(_uiaProvider.get()));
+        ::Microsoft::Console::Types::UiaTracing::TextRange::GetEnclosingElement(*static_cast<::Microsoft::Console::Types::UiaTextRangeBase*>(_range()));
         return _parentProvider;
     }
 
     winrt::hstring XamlUiaTextRange::GetText(int32_t maxLength) const
     {
         wil::unique_bstr returnVal;
-        THROW_IF_FAILED(_uiaProvider->GetText(maxLength, returnVal.put()));
+        THROW_IF_FAILED(_range()->GetText(maxLength, returnVal.put()));
         return winrt::hstring{ returnVal.get(), SysStringLen(returnVal.get()) };
     }
 
@@ -198,9 +207,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                    int32_t count)
     {
         int returnVal;
-        THROW_IF_FAILED(_uiaProvider->Move(static_cast<UIA::TextUnit>(unit),
-                                           count,
-                                           &returnVal));
+        THROW_IF_FAILED(_range()->Move(static_cast<UIA::TextUnit>(unit),
+                                       count,
+                                       &returnVal));
         return returnVal;
     }
 
@@ -209,10 +218,10 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                                  int32_t count) const
     {
         int returnVal;
-        THROW_IF_FAILED(_uiaProvider->MoveEndpointByUnit(static_cast<UIA::TextPatternRangeEndpoint>(endpoint),
-                                                         static_cast<UIA::TextUnit>(unit),
-                                                         count,
-                                                         &returnVal));
+        THROW_IF_FAILED(_range()->MoveEndpointByUnit(static_cast<UIA::TextPatternRangeEndpoint>(endpoint),
+                                                     static_cast<UIA::TextUnit>(unit),
+                                                     count,
+                                                     &returnVal));
         return returnVal;
     }
 
@@ -221,14 +230,14 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                                XamlAutomation::TextPatternRangeEndpoint targetEndpoint) const
     {
         auto self = winrt::get_self<XamlUiaTextRange>(pTargetRange);
-        THROW_IF_FAILED(_uiaProvider->MoveEndpointByRange(static_cast<UIA::TextPatternRangeEndpoint>(endpoint),
-                                                          /*pTargetRange*/ self->_uiaProvider.get(),
-                                                          static_cast<UIA::TextPatternRangeEndpoint>(targetEndpoint)));
+        THROW_IF_FAILED(_range()->MoveEndpointByRange(static_cast<UIA::TextPatternRangeEndpoint>(endpoint),
+                                                      /*pTargetRange*/ self->_range(),
+                                                      static_cast<UIA::TextPatternRangeEndpoint>(targetEndpoint)));
     }
 
     void XamlUiaTextRange::Select() const
     {
-        THROW_IF_FAILED(_uiaProvider->Select());
+        THROW_IF_FAILED(_range()->Select());
     }
 
     void XamlUiaTextRange::AddToSelection() const
@@ -245,7 +254,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void XamlUiaTextRange::ScrollIntoView(bool alignToTop) const
     {
-        THROW_IF_FAILED(_uiaProvider->ScrollIntoView(alignToTop));
+        THROW_IF_FAILED(_range()->ScrollIntoView(alignToTop));
     }
 
     winrt::com_array<XamlAutomation::IRawElementProviderSimple> XamlUiaTextRange::GetChildren() const

@@ -90,6 +90,14 @@ namespace winrt::TerminalApp::implementation
         const auto& controlSettings = _control.Settings();
 
         args.Profile(::Microsoft::Console::Utils::GuidToString(_profile.Guid()));
+
+        // The control has no settings anymore once it was detached. Its content, and
+        // everything else we'd describe below, belongs to a pane in another window then.
+        if (!controlSettings)
+        {
+            return args;
+        }
+
         // If we know the user's working directory use it instead of the profile.
         if (const auto dir = _control.WorkingDirectory(); ::Microsoft::Console::Utils::IsValidDirectory(dir.c_str()))
         {

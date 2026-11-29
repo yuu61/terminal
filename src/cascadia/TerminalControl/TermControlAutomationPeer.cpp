@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include <UIAutomationCore.h>
+#include <UIAutomationCoreApi.h>
 #include "TermControlAutomationPeer.h"
 #include "TermControl.h"
 
@@ -88,6 +89,20 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         // GH#13978: If the TermControl has already been removed from the UI tree, XAML might run into weird bugs.
         // This will prevent the `dispatcher.RunAsync` calls below from raising UIA events on the main thread.
         _termControl = {};
+    }
+
+    // _uiaProvider and every text range it hands out read from the terminal through a raw pointer
+    // to its IRenderData. That one belongs to the content our TermControl had when we were created,
+    // and the control lets go of it when it gets closed, or detached because its tab moved to
+    // another window. UIA clients may hold on to us and to our ranges for much longer than that.
+    // Anything that ends up using that pointer has to call this first.
+    void TermControlAutomationPeer::ThrowIfClosed() const
+    {
+        const auto control{ _termControl.get() };
+        if (!control || !control->_core)
+        {
+            winrt::throw_hresult(static_cast<HRESULT>(UIA_E_ELEMENTNOTAVAILABLE));
+        }
     }
 
     // Method Description:
@@ -305,6 +320,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 #pragma region ITextProvider
     com_array<XamlAutomation::ITextRangeProvider> TermControlAutomationPeer::GetSelection()
     {
+        ThrowIfClosed();
+
         SAFEARRAY* pReturnVal;
         THROW_IF_FAILED(_uiaProvider->GetSelection(&pReturnVal));
         return WrapArrayOfTextRangeProviders(pReturnVal);
@@ -312,6 +329,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     com_array<XamlAutomation::ITextRangeProvider> TermControlAutomationPeer::GetVisibleRanges()
     {
+        ThrowIfClosed();
+
         SAFEARRAY* pReturnVal;
         THROW_IF_FAILED(_uiaProvider->GetVisibleRanges(&pReturnVal));
         return WrapArrayOfTextRangeProviders(pReturnVal);
@@ -319,6 +338,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     XamlAutomation::ITextRangeProvider TermControlAutomationPeer::RangeFromChild(XamlAutomation::IRawElementProviderSimple /*childElement*/)
     {
+        ThrowIfClosed();
+
         UIA::ITextRangeProvider* returnVal;
         // ScreenInfoUiaProvider doesn't actually use parameter, so just pass in nullptr
         THROW_IF_FAILED(_uiaProvider->RangeFromChild(/* IRawElementProviderSimple */ nullptr,
@@ -328,6 +349,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     XamlAutomation::ITextRangeProvider TermControlAutomationPeer::RangeFromPoint(Windows::Foundation::Point screenLocation)
     {
+        ThrowIfClosed();
+
         UIA::ITextRangeProvider* returnVal;
         THROW_IF_FAILED(_uiaProvider->RangeFromPoint({ screenLocation.X, screenLocation.Y }, &returnVal));
         return _CreateXamlUiaTextRange(returnVal);
@@ -335,6 +358,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     XamlAutomation::ITextRangeProvider TermControlAutomationPeer::DocumentRange()
     {
+        ThrowIfClosed();
+
         UIA::ITextRangeProvider* returnVal;
         THROW_IF_FAILED(_uiaProvider->get_DocumentRange(&returnVal));
         return _CreateXamlUiaTextRange(returnVal);
@@ -354,7 +379,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     {
         if (const auto control{ _termControl.get() })
         {
-            return { til::math::rounding, control->_core->FontSize() };
+            return { til::math::rounding, control->GetFontSize() };
         }
         return {};
     }
@@ -390,17 +415,17 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControlAutomationPeer::ChangeViewport(const til::inclusive_rect& NewWindow)
     {
-        if (const auto control{ _termControl.get() })
+        if (const auto control{ _termControl.get() }; control && control->_interactivity)
         {
             control->_interactivity->UpdateScrollbar(static_cast<float>(NewWindow.top));
         }
     }
 #pragma endregion
 
-    XamlAutomation::ITextRangeProvider TermControlAutomationPeer::_CreateXamlUiaTextRange(UIA::ITextRangeProvider* returnVal) const
+    XamlAutomation::ITextRangeProvider TermControlAutomationPeer::_CreateXamlUiaTextRange(UIA::ITextRangeProvider* returnVal)
     {
         const auto provider = ProviderFromPeer(*this);
-        const auto xutr = winrt::make_self<XamlUiaTextRange>(returnVal, provider);
+        const auto xutr = winrt::make_self<XamlUiaTextRange>(returnVal, get_strong(), provider);
         return xutr.as<XamlAutomation::ITextRangeProvider>();
     };
 

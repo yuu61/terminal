@@ -5731,7 +5731,15 @@ namespace winrt::TerminalApp::implementation
         // actions in the future.
 
         menu.Items().Clear();
-        const auto quickFixes = control.CommandHistory().QuickFixes();
+
+        // A control that was detached from its content has no history anymore.
+        const auto context = control.CommandHistory();
+        if (!context)
+        {
+            return;
+        }
+
+        const auto quickFixes = context.QuickFixes();
         for (const auto& qf : quickFixes)
         {
             MenuFlyoutItem item{};
